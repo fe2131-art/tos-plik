@@ -1,0 +1,150 @@
+version: "3.8"
+
+services:
+  __APP_ID__:
+    # Official Plik image
+    # (rootgg/plik on Docker
+    # Hub, the project's own
+    # image), version-pinned
+    # to the 1.4.4 tag for
+    # amd64 and arm64
+    # (verified from the
+    # Docker Hub and registry
+    # APIs), not latest. The
+    # image is bundled
+    # unmodified. Plik is MIT
+    # licensed, bundled
+    # dependencies under their
+    # own licences, and the
+    # Plik name is a trademark
+    # of its owner (see the
+    # .lang, disclosed in all
+    # 26 languages). It is a
+    # temporary file upload
+    # and sharing service in
+    # one container on this
+    # one port, using embedded
+    # SQLite. No external
+    # database is used.
+    image: rootgg/plik:1.4.4
+    container_name: __APP_ID__
+    restart: unless-stopped
+    # /data is the TOS app
+    # data folder. The wrapper
+    # below creates files/
+    # (uploaded files),
+    # plik.db (SQLite
+    # metadata), plikd.cfg
+    # (generated on first
+    # start, never overwritten
+    # afterwards) and
+    # admin-password.txt
+    # there. Privacy: anyone
+    # who can read the app
+    # data folder can read the
+    # uploaded files, accounts
+    # and the initial admin
+    # password; protect and
+    # back it up. Deleting the
+    # app data folder deletes
+    # them (disclosed in all
+    # 26 languages).
+    volumes:
+      - /Volume1/DockerAppData/__APP_ID__/data:/data
+    # Web interface only (8080
+    # inside the container) at
+    # http://<NAS>:18369/.
+    # Authentication is forced
+    # by this package: only
+    # logged-in users can
+    # upload, there is no
+    # self-registration, and
+    # the admin creates any
+    # further accounts. Log in
+    # as admin with the random
+    # initial password in
+    # admin-password.txt in
+    # the app data folder and
+    # change it after first
+    # login. There is no fixed
+    # or packaged password.
+    # Anyone who has a
+    # download link can
+    # download that file
+    # without logging in.
+    # Uploads default to at
+    # most 10 GB per file and
+    # expire after 30 days;
+    # watch the disk space.
+    # The HTTP is unencrypted,
+    # so use it only on a
+    # trusted LAN and never
+    # expose it to the
+    # internet (see the .lang,
+    # disclosed in all 26
+    # languages). Only this one
+    # host port is published.
+    ports:
+      - "18369:8080"
+    environment:
+      - TZ=${TZ:-Asia/Shanghai}
+    # user: "1000:1000" is the
+    # official image's own
+    # plik user (uid 1000);
+    # the package does not run
+    # as root. Third-party API
+    # disclosure: no external
+    # service is contacted by
+    # default; uploads,
+    # downloads and accounts
+    # stay on this NAS. Only
+    # if the admin edits
+    # plikd.cfg to configure
+    # an external storage or
+    # login provider (S3,
+    # Google Cloud Storage,
+    # Swift, Google/GitHub/
+    # OIDC login) would those
+    # services be contacted.
+    # This is disclosed in the
+    # .lang in all 26
+    # languages.
+    user: "1000:1000"
+    # Wrapper: create the data
+    # layout, generate the
+    # random initial admin
+    # password and the config
+    # on first start only,
+    # then exec the image's
+    # own ./plikd with that
+    # config. Authentication
+    # is forced and the admin
+    # account is ensured via
+    # upstream PLIKD_*
+    # environment overrides;
+    # the password value is
+    # read from the data
+    # folder, never packaged.
+    entrypoint: ["sh", "-c", "mkdir -p /data/files; if [ ! -s /data/admin-password.txt ]; then head -c 18 /dev/urandom | od -An -tx1 | tr -d ' \\n' > /data/admin-password.txt && chmod 600 /data/admin-password.txt; fi; if [ ! -s /data/plikd.cfg ]; then printf '%s\\n' 'ListenPort = 8080' 'ListenAddress = \"0.0.0.0\"' 'FeatureAuthentication = \"forced\"' 'WebappDirectory = \"/home/plik/webapp/dist\"' 'ClientsDirectory = \"/home/plik/clients\"' 'ChangelogDirectory = \"/home/plik/changelog\"' 'DataBackend = \"file\"' '[DataBackendConfig]' 'Directory = \"/data/files\"' '[MetadataBackendConfig]' 'Driver = \"sqlite3\"' 'ConnectionString = \"/data/plik.db\"' > /data/plikd.cfg; fi; export PLIKD_FEATURE_AUTHENTICATION=forced PLIKD_DEFAULT_ADMIN_LOGIN=admin; PLIKD_DEFAULT_ADMIN_PASSWORD=$(cat /data/admin-password.txt); export PLIKD_DEFAULT_ADMIN_PASSWORD; exec ./plikd --config /data/plikd.cfg"]
+    healthcheck:
+      # HTTP probe of the
+      # upstream /health
+      # endpoint over busybox
+      # wget (present in the
+      # Alpine image; verified
+      # live: exit 0 against
+      # the running server,
+      # exit 1 against a wrong
+      # port). Proxy variables
+      # are removed so they
+      # cannot divert the probe.
+      test: ["CMD-SHELL", "unset http_proxy https_proxy HTTP_PROXY HTTPS_PROXY; wget -q -O /dev/null http://127.0.0.1:8080/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+
+x-app-meta:
+  web:
+    port: 18369
+    protocol: http
